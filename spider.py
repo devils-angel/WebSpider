@@ -77,6 +77,53 @@ def sanitize_filename(filename):
     return re.sub(r'[<>:"/\\|?*]', '_', filename)
 
 
+def wait_for_new_download_and_rename(folder, before_set, target_name, timeout=30):
+    """Wait for a new file to appear in `folder` that wasn't in `before_set`,
+    then rename it to `target_name`. Returns the final path or None on timeout.
+    """
+    end_time = time.time() + timeout
+    while time.time() < end_time:
+        current_files = set(os.listdir(folder))
+        new_files = current_files - before_set
+
+        # Ignore temporary Chrome download files
+        candidates = [f for f in new_files if not f.endswith('.crdownload') and f.lower().endswith('.pdf')]
+        if candidates:
+            # Pick the most recently modified candidate
+            candidates_paths = [os.path.join(folder, f) for f in candidates]
+            latest = max(candidates_paths, key=os.path.getmtime)
+
+            # Construct final path and ensure no name collision
+            final_path = os.path.join(folder, target_name)
+            if os.path.exists(final_path):
+                # append timestamp to avoid overwriting
+                base, ext = os.path.splitext(final_path)
+                final_path = f"{base}_{int(time.time())}{ext}"
+
+            try:
+                os.rename(latest, final_path)
+                return final_path
+            except Exception:
+                try:
+                    # fallback: copy then remove
+                    import shutil
+                    shutil.copy2(latest, final_path)
+                    os.remove(latest)
+                    return final_path
+                except Exception:
+                    return None
+
+        # If there are any .crdownload files that correspond to our new_files, wait until they finish
+        partials = [f for f in new_files if f.endswith('.crdownload')]
+        if partials:
+            time.sleep(0.5)
+            continue
+
+        time.sleep(0.5)
+
+    return None
+
+
 def extract_lei_from_expanded_row():
     """Extract LEI from the expanded detail row"""
     try:
@@ -543,7 +590,10 @@ try:
                             safe_issuer = sanitize_filename(issuer_name)
                             filename = f"{safe_issuer}_{lei}_AnnualReport_{pub_date}_EN.pdf"
 
-                            # Scroll to element and click to download
+                            # Prepare to detect new download, click element to start download,
+                            # then rename the downloaded file to our desired filename
+                            before_files = set(os.listdir(OUTPUT_FOLDER))
+
                             driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", en_attachment)
                             time.sleep(0.5)
                             try:
@@ -551,19 +601,30 @@ try:
                             except:
                                 driver.execute_script("arguments[0].click();", en_attachment)
 
-                            time.sleep(3)  # Wait for download to start/complete
-
-                            # Store metadata
-                            results.append({
-                                "issuer": issuer_name,
-                                "lei": lei,
-                                "title": title,
-                                "publication_date": pub_date,
-                                "language": "EN",
-                                "filename": filename
-                            })
-
-                            print(f"      ✓ Downloaded: {filename}")
+                            # Wait for download to complete and rename
+                            final_path = wait_for_new_download_and_rename(OUTPUT_FOLDER, before_files, filename, timeout=30)
+                            if final_path:
+                                actual_filename = os.path.basename(final_path)
+                                results.append({
+                                    "issuer": issuer_name,
+                                    "lei": lei,
+                                    "title": title,
+                                    "publication_date": pub_date,
+                                    "language": "EN",
+                                    "filename": actual_filename
+                                })
+                                print(f"      ✓ Downloaded and renamed to: {actual_filename}")
+                            else:
+                                # Could not detect/rename download; still record expected name
+                                results.append({
+                                    "issuer": issuer_name,
+                                    "lei": lei,
+                                    "title": title,
+                                    "publication_date": pub_date,
+                                    "language": "EN",
+                                    "filename": filename
+                                })
+                                print(f"      ✓ Clicked download, but could not verify/rename file. Expected: {filename}")
                         else:
                             print(f"      ! No English (EN) attachment found")
 
