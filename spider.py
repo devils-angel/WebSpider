@@ -16,7 +16,7 @@ import re
 # -------------------------------
 OUTPUT_FOLDER = "Output"
 os.makedirs(OUTPUT_FOLDER, exist_ok=True)
-print(f"✓ Output folder created: {OUTPUT_FOLDER}\n")
+print(f"Output folder created: {OUTPUT_FOLDER}\n")
 
 # -------------------------------
 # SET UP CHROME WITH DOWNLOAD PREFERENCES
@@ -50,10 +50,7 @@ time.sleep(3)
 # HANDLE COOKIE POPUP
 # -------------------------------
 cookie_buttons = [
-    "#CybotCookiebotDialogBodyLevelButtonAccept",
-    "#CybotCookiebotDialogBodyButtonAccept",
     "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowallSelection",
-    "#CybotCookiebotDialogBodyButtonOnlyNecessary"
 ]
 
 for sel in cookie_buttons:
@@ -92,8 +89,6 @@ def wait_for_new_download_and_rename(folder, before_set, target_name, timeout=30
             # Pick the most recently modified candidate
             candidates_paths = [os.path.join(folder, f) for f in candidates]
             latest = max(candidates_paths, key=os.path.getmtime)
-
-            # Construct final path and ensure no name collision
             final_path = os.path.join(folder, target_name)
             if os.path.exists(final_path):
                 # append timestamp to avoid overwriting
@@ -176,14 +171,14 @@ def open_dropdown(label_text, retry_count=3):
         
         time.sleep(0.5)
         
-        xpath1 = f"//label[normalize-space(text())='{label_text}']/ancestor::div[contains(@class, 'v-input')]//div[contains(@class, 'v-field__field')]"
+        #xpath1 = f"//label[normalize-space(text())='{label_text}']/ancestor::div[contains(@class, 'v-input')]//div[contains(@class, 'v-field__field')]"
         xpath2 = f"//label[text()='{label_text}']/parent::*/parent::*"
-        xpath3 = f"//div[contains(@class, 'v-select') and .//label[text()='{label_text}']]"
-        xpath4 = f"//label[text()='{label_text}']/following-sibling::div[1]"
-        xpath5 = f"//label[text()='{label_text}']/ancestor::div[contains(@class, 'v-field')]"
+        #xpath3 = f"//div[contains(@class, 'v-select') and .//label[text()='{label_text}']]"
+        #xpath4 = f"//label[text()='{label_text}']/following-sibling::div[1]"
+        #xpath5 = f"//label[text()='{label_text}']/ancestor::div[contains(@class, 'v-field')]"
         
-        xpaths = [xpath1, xpath2, xpath3, xpath4, xpath5]
-        
+        #xpaths = [xpath1, xpath2, xpath3, xpath4, xpath5]
+        xpaths = [xpath2]
         for idx, xpath in enumerate(xpaths, 1):
             try:
                 dropdown_element = WebDriverWait(driver, 8).until(
@@ -241,7 +236,7 @@ def set_year_field(label_text, year):
     try:
         input_xpath = f"//label[text()='{label_text}']/following::input[1]"
         
-        inp = WebDriverWait(driver, 10).until(
+        inp = WebDriverWait(driver, 5).until(
             EC.presence_of_element_located((By.XPATH, input_xpath))
         )
         
@@ -304,7 +299,6 @@ def set_year_field(label_text, year):
         return True
 
     except Exception as e:
-        print(f"  ✗ Failed to set {label_text}: {e}")
         return False
 
 
@@ -370,7 +364,8 @@ try:
     print(f"Total issuers found: {total_issuers}")
 
     # CONFIGURE LIMITS HERE
-    max_issuers_to_process = 2  # Change this number to process more issuers
+    # Change this number to process more issuers
+    max_issuers_to_process = 5  
     
     # Start from index 1 to skip the first empty option
     start_index = 1
@@ -425,7 +420,7 @@ try:
             print(f"    Could not set Published from")
             continue
         
-        if not set_year_field("Published to", 2013):
+        if not set_year_field("Published to", 2025):
             print(f"    Could not set Published to")
             continue
 
@@ -501,7 +496,7 @@ try:
                         # First, try to find chevron icon specifically
                         expand_icon = filing.find_element(By.CSS_SELECTOR, "i.fa-chevron-down")
                         driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", expand_icon)
-                        time.sleep(0.5)
+                        time.sleep(0.2)
                         driver.execute_script("arguments[0].click();", expand_icon)
                         print(f"      ✓ Clicked expand chevron icon")
                     except:
@@ -509,7 +504,7 @@ try:
                             # Fallback: find the span/button containing the chevron at the end of row
                             expand_button = filing.find_element(By.XPATH, ".//td[last()]//i[contains(@class, 'fa-chevron-down')]")
                             driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", expand_button)
-                            time.sleep(0.5)
+                            time.sleep(0.2)
                             driver.execute_script("arguments[0].click();", expand_button)
                             print(f"      ✓ Clicked expand button (fallback)")
                         except Exception as e:
@@ -537,7 +532,6 @@ try:
                             EC.presence_of_element_located((By.XPATH, "//dt[contains(text(), 'Date of deposit')]/following-sibling::dd[1]"))
                         )
                         pub_date_text = pub_date_element.text.strip()
-                        # Convert format (e.g., "26/02/2025 07:28" -> "2025-02-26")
                         pub_date = pub_date_text.split()[0]
                         date_parts = pub_date.split('/')
                         if len(date_parts) == 3:
@@ -563,8 +557,6 @@ try:
                             pdf_links = attachment_section.find_elements(By.XPATH, ".//*[self::a or self::button][.//i[contains(@class,'icon-file') or contains(@class,'icon-file pdf')]]")
 
                         en_attachment = None
-                        # Heuristics: prefer link whose href contains language markers like '/en/' or 'lang=en',
-                        # or whose visible text contains 'EN'. Case-insensitive checks.
                         for el in pdf_links:
                             try:
                                 href = (el.get_attribute('href') or '').lower()
@@ -679,9 +671,9 @@ try:
     print(f"Total results collected: {len(results)}")
 
     # Save metadata to JSON
-    with open('fsma_stori_results.json', 'w', encoding='utf-8') as f:
-        json.dump(results, f, indent=2, ensure_ascii=False)
-    print(f"✓ Metadata saved to: fsma_stori_results.json")
+    # with open('fsma_stori_results.json', 'w', encoding='utf-8') as f:
+    #     json.dump(results, f, indent=2, ensure_ascii=False)
+    # print(f"✓ Metadata saved to: fsma_stori_results.json")
     print(f"✓ PDFs saved to: {OUTPUT_FOLDER}/")
 
 except Exception as e:
